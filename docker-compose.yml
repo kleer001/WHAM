@@ -1,0 +1,172 @@
+# WHAM Docker Compose Configuration
+#
+# Usage:
+#   docker-compose up -d              # Start all services
+#   docker-compose up api             # Start only API server
+#   docker-compose run --rm demo      # Run demo on a video
+#   docker-compose logs -f api        # View API logs
+#
+# Prerequisites:
+#   - NVIDIA Docker runtime installed
+#   - Checkpoints downloaded to ./checkpoints/
+#   - Body models downloaded to ./dataset/body_models/
+
+version: '3.8'
+
+services:
+  # ==========================================================================
+  # Main API Server
+  # ==========================================================================
+  api:
+    build:
+      context: .
+      target: production
+    image: wham:latest
+    container_name: wham-api
+    command: api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./checkpoints:/app/checkpoints:ro
+      - ./dataset/body_models:/app/dataset/body_models:ro
+      - ./output:/app/output
+      - ./examples:/app/examples:ro
+      - wham-uploads:/app/uploads
+    environment:
+      - WHAM_CHECKPOINT_DIR=/app/checkpoints
+      - WHAM_OUTPUT_DIR=/app/output
+      - WHAM_BODY_MODELS_DIR=/app/dataset/body_models
+      - REDIS_URL=redis://redis:6379/0
+      - CUDA_VISIBLE_DEVICES=0
+    depends_on:
+      - redis
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # ==========================================================================
+  # Celery Worker for async job processing
+  # ==========================================================================
+  worker:
+    build:
+      context: .
+      target: production
+    image: wham:latest
+    container_name: wham-worker
+    command: worker
+    volumes:
+      - ./checkpoints:/app/checkpoints:ro
+      - ./dataset/body_models:/app/dataset/body_models:ro
+      - ./output:/app/output
+      - wham-uploads:/app/uploads
+    environment:
+      - WHAM_CHECKPOINT_DIR=/app/checkpoints
+      - WHAM_OUTPUT_DIR=/app/output
+      - WHAM_BODY_MODELS_DIR=/app/dataset/body_models
+      - REDIS_URL=redis://redis:6379/0
+      - CUDA_VISIBLE_DEVICES=0
+    depends_on:
+      - redis
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  # ==========================================================================
+  # Redis for job queue and caching
+  # ==========================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: wham-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==========================================================================
+  # Demo runner (one-shot container)
+  # ==========================================================================
+  demo:
+    build:
+      context: .
+      target: production
+    image: wham:latest
+    profiles:
+      - demo
+    command: demo --video /app/examples/IMG_9732.mov --visualize
+    volumes:
+      - ./checkpoints:/app/checkpoints:ro
+      - ./dataset/body_models:/app/dataset/body_models:ro
+      - ./output:/app/output
+      - ./examples:/app/examples:ro
+    environment:
+      - WHAM_CHECKPOINT_DIR=/app/checkpoints
+      - WHAM_OUTPUT_DIR=/app/output
+      - WHAM_BODY_MODELS_DIR=/app/dataset/body_models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # ==========================================================================
+  # Development container
+  # ==========================================================================
+  dev:
+    build:
+      context: .
+      target: development
+    image: wham:dev
+    profiles:
+      - dev
+    command: bash
+    stdin_open: true
+    tty: true
+    volumes:
+      - .:/app
+      - ./checkpoints:/app/checkpoints
+      - ./dataset:/app/dataset
+      - ./output:/app/output
+    environment:
+      - WHAM_CHECKPOINT_DIR=/app/checkpoints
+      - WHAM_OUTPUT_DIR=/app/output
+      - WHAM_BODY_MODELS_DIR=/app/dataset/body_models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  redis-data:
+  wham-uploads:
+
+networks:
+  default:
+    name: wham-network

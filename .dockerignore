@@ -1,0 +1,86 @@
+# Git
+.git
+.gitignore
+.gitmodules
+
+# Python
+__pycache__
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info
+.eggs
+*.egg
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+.tox
+.nox
+
+# Virtual environments
+venv
+.venv
+env
+.env
+ENV
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+*~
+
+# Build artifacts
+build
+dist
+*.whl
+
+# Large data files (mount these instead)
+checkpoints/
+dataset/
+output/
+examples/
+*.pth
+*.pth.tar
+*.ckpt
+*.pkl
+*.npz
+
+# Documentation
+docs/
+*.md
+!README.md
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.docker
+
+# CI/CD
+.github
+.gitlab-ci.yml
+.travis.yml
+
+# Misc
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Test data
+tests/fixtures/
+tests/data/
+
+# Jupyter
+.ipynb_checkpoints
+*.ipynb
+
+# Third-party source (we copy these explicitly)
+# third-party/
+
+# ComfyUI package (separate build)
+comfyui_wham/
